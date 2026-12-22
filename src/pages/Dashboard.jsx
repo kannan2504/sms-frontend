@@ -46,7 +46,7 @@ export default function Dashboard() {
     } catch (err) {
       console.error("Dashboard fetch error:", err);
       setError(
-        "Unable to connect to the backend API at http://localhost:8080. Ensure your Spring Boot server is running."
+        "Unable to connect to the backend API. Please verify the server is running and reachable."
       );
     } finally {
       setLoading(false);
