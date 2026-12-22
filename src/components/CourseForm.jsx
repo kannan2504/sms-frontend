@@ -1,22 +1,29 @@
 import { useState, useEffect } from "react";
+import { X, CheckCircle2, AlertCircle } from "lucide-react";
+import { api } from "../services/api";
 
-export default function CourseForm() {
+export default function CourseForm({ isOpen, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
     courseName: "",
     duration: "",
-    teacherId: "", // select teacher
+    teacherId: "",
   });
-
   const [teachers, setTeachers] = useState([]);
-  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState({ type: "", text: "" });
 
   useEffect(() => {
-    // Fetch all teachers for dropdown
-    fetch("http://localhost:8080/api/teachers")
-      .then((res) => res.json())
-      .then((data) => setTeachers(data))
+    if (!isOpen) return;
+    setFormData({ courseName: "", duration: "", teacherId: "" });
+    setFeedback({ type: "", text: "" });
+
+    api
+      .getTeachers()
+      .then((data) => setTeachers(Array.isArray(data) ? data : []))
       .catch((err) => console.error("Error fetching teachers:", err));
-  }, []);
+  }, [isOpen]);
+
+  if (!isOpen) return null;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -26,86 +33,137 @@ export default function CourseForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.teacherId) {
-      alert("Please select a teacher!");
+      setFeedback({ type: "warning", text: "Please select an instructor." });
       return;
     }
 
-    try {
-      const response = await fetch(
-        `http://localhost:8080/api/courses/add/${formData.teacherId}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            courseName: formData.courseName,
-            duration: formData.duration,
-          }),
-        }
-      );
+    setSubmitting(true);
+    setFeedback({ type: "", text: "" });
 
-      if (response.ok) {
-        setMessage("✅ Course added successfully!");
-        setFormData({ courseName: "", duration: "", teacherId: "" });
-      } else {
-        setMessage("❌ Failed to add course.");
-      }
+    try {
+      await api.createCourse(formData.teacherId, {
+        courseName: formData.courseName.trim(),
+        duration: formData.duration.trim(),
+      });
+
+      setFeedback({ type: "success", text: "Course added successfully!" });
+      if (onSuccess) onSuccess();
+      setTimeout(() => {
+        onClose();
+      }, 600);
     } catch (err) {
       console.error("Error saving course:", err);
-      setMessage("⚠️ Error occurred while saving course.");
+      setFeedback({
+        type: "danger",
+        text: "Failed to add course. Check backend connection.",
+      });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="my-4 p-4 bg-white rounded shadow-sm">
-      <h2 className="mb-3">➕ Add Course</h2>
-      {message && <div className="alert alert-info">{message}</div>}
-      <form onSubmit={handleSubmit}>
-        <div className="mb-3">
-          <label className="form-label">Course Name</label>
-          <input
-            type="text"
-            className="form-control"
-            name="courseName"
-            value={formData.courseName}
-            onChange={handleChange}
-            required
-          />
-        </div>
-
-        <div className="mb-3">
-          <label className="form-label">Duration</label>
-          <input
-            type="text"
-            className="form-control"
-            name="duration"
-            value={formData.duration}
-            onChange={handleChange}
-            required
-          />
-        </div>
-
-        <div className="mb-3">
-          <label className="form-label">Teacher</label>
-          <select
-            className="form-select"
-            name="teacherId"
-            value={formData.teacherId}
-            onChange={handleChange}
-            required
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <h3 className="modal-title">Add New Course</h3>
+          <button
+            type="button"
+            className="btn btn-secondary btn-icon"
+            onClick={onClose}
+            aria-label="Close modal"
           >
-            <option value="">-- Select Teacher --</option>
-            {teachers.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} ({t.subject})
-              </option>
-            ))}
-          </select>
+            <X size={16} />
+          </button>
         </div>
 
-        <button type="submit" className="btn btn-success">
-          Save Course
-        </button>
-      </form>
+        <form onSubmit={handleSubmit}>
+          <div className="modal-body">
+            {feedback.text && (
+              <div className={`alert alert-${feedback.type}`}>
+                {feedback.type === "success" ? (
+                  <CheckCircle2 size={16} />
+                ) : (
+                  <AlertCircle size={16} />
+                )}
+                <span>{feedback.text}</span>
+              </div>
+            )}
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="course-name">
+                Course Name
+              </label>
+              <input
+                id="course-name"
+                type="text"
+                className="form-control"
+                name="courseName"
+                placeholder="e.g. Data Structures & Algorithms"
+                value={formData.courseName}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="course-duration">
+                Duration
+              </label>
+              <input
+                id="course-duration"
+                type="text"
+                className="form-control"
+                name="duration"
+                placeholder="e.g. 12 Weeks"
+                value={formData.duration}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label className="form-label" htmlFor="course-teacher">
+                Assigned Instructor
+              </label>
+              <select
+                id="course-teacher"
+                className="form-control"
+                name="teacherId"
+                value={formData.teacherId}
+                onChange={handleChange}
+                required
+              >
+                <option value="">-- Select Teacher --</option>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.subject})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="modal-footer">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onClose}
+              disabled={submitting}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? "Saving..." : "Save Course"}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
